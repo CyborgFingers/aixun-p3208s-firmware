@@ -22,3 +22,16 @@ python3 tools/github_release.py pack CONTROLLER.bin NEW_ASSET_DIR \
 python3 tools/github_release.py check CyborgFingers/aixun-p3208s-firmware EXISTING_STAGE_DIR \
   --board BOARD_ID --installed-build CURRENT_BUILD --public-key /path/to/public-key.pem
 ```
+
+## Signed BW16 radio packages
+
+Use `--target bw16` with either command for a verified single-image Ameba-D OTA package. The radio uses its own asset names and build counter. Use the measured board compatibility ID and a radio build number. `pack` creates the assets locally and `check` validates and stages them. The default controller commands and assets retain their original format.
+
+```sh
+python3 tools/github_release.py pack BW16_OTA.bin NEW_ASSET_DIR \
+  --target bw16 --board BOARD_ID --build RADIO_BUILD --private-key /path/to/signing-key.pem
+python3 tools/github_release.py check CyborgFingers/aixun-p3208s-firmware EXISTING_STAGE_DIR \
+  --target bw16 --board BOARD_ID --installed-build CURRENT_RADIO_BUILD --public-key /path/to/public-key.pem
+```
+
+`radio/bw16_manifest.cpp` contains the device-side checks for the signed manifest and streamed payload. It takes the embedded public key, board ID, installed radio build and actual slot capacity as inputs. The verifier passed a host self-test with OpenSSL-signed fixtures and compiled for the RTL8720DN with Realtek's AmebaD 3.1.7 board package. HTTPS retrieval, controller integration, radio flash installation and on-unit recovery still require verification.

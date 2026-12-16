@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sign P3208S GitHub release assets or automatically stage a verified newer controller image."""
+"""Sign P3208S GitHub release assets or stage a verified newer controller or radio image."""
 
 import argparse
 import hashlib
@@ -14,6 +14,11 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+if __package__:
+    from .inspect_bw16_ota import inspect as inspect_bw16_ota
+else:
+    from inspect_bw16_ota import inspect as inspect_bw16_ota
+
 MODEL = "AIXUN_P3208S"
 IMAGE = "p3208s-controller.bin"
 MANIFEST = "p3208s-manifest.json"
@@ -25,6 +30,13 @@ HASH_PATTERN = re.compile(r"[0-9a-f]{64}")
 MAX_IMAGE_SIZE = 16 * 1024 * 1024  # Host download limit. Installation must use the detected board's limit.
 MAX_SIGNATURE_SIZE = 512
 MAX_BUILD = (1 << 32) - 1
+RADIO_IMAGE = "p3208s-bw16-ota.bin"
+RADIO_MANIFEST = "p3208s-bw16-manifest.json"
+RADIO_SIGNATURE = "p3208s-bw16-manifest.sig"
+ASSETS = {
+    "controller": (IMAGE, MANIFEST, SIGNATURE),
+    "bw16": (RADIO_IMAGE, RADIO_MANIFEST, RADIO_SIGNATURE),
+}
 
 
 def crc16_modbus(data):
@@ -43,12 +55,17 @@ def read_limited(stream, limit):
     return data
 
 
-def metadata(board, build, image):
+def metadata(board, build, image, target="controller"):
     if not BOARD_PATTERN.fullmatch(board) or not 0 < build <= MAX_BUILD:
         raise ValueError("Specify a board compatibility ID and a positive 32-bit build number")
-    validate_image(image)
+    if target == "bw16":
+        if len(image) > MAX_IMAGE_SIZE:
+            raise ValueError("BW16 OTA package exceeds the host staging limit")
+        inspect_bw16_ota(image)
+    else:
+        validate_image(image)
     return {
-        "schema": 1, "model": MODEL, "board": board, "build": build, "image": IMAGE,
+        "schema": 1, "model": MODEL, "board": board, "build": build, "image": ASSETS[target][0],
         "size": len(image), "sha256": hashlib.sha256(image).hexdigest(),
     }
 
@@ -68,7 +85,7 @@ def encode(manifest):
     return (json.dumps(manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n").encode()
 
 
-def authenticate(data, signature, public_key):
+def authenticate(data, signature, public_key, target="controller"):
     with tempfile.TemporaryDirectory() as directory:
         signature_path = Path(directory) / SIGNATURE
         signature_path.write_bytes(signature)
@@ -84,11 +101,12 @@ def authenticate(data, signature, public_key):
     if not isinstance(manifest, dict) or manifest.keys() != fields or encode(manifest) != data:
         raise ValueError("Invalid or non-canonical manifest")
     if (type(manifest["schema"]) is not int or manifest["schema"] != 1 or manifest["model"] != MODEL
-            or manifest["image"] != IMAGE):
+            or manifest["image"] != ASSETS[target][0]):
         raise ValueError("Manifest targets a different product or format")
     if (not isinstance(manifest["board"], str) or not BOARD_PATTERN.fullmatch(manifest["board"])
             or type(manifest["build"]) is not int or not 0 < manifest["build"] <= MAX_BUILD
-            or type(manifest["size"]) is not int or not 0x110 <= manifest["size"] <= MAX_IMAGE_SIZE
+            or type(manifest["size"]) is not int
+            or not (64 if target == "bw16" else 0x110) <= manifest["size"] <= MAX_IMAGE_SIZE
             or not isinstance(manifest["sha256"], str) or not HASH_PATTERN.fullmatch(manifest["sha256"])):
         raise ValueError("Invalid board, build, length, or SHA-256 in manifest")
     return manifest
@@ -116,19 +134,21 @@ def github_fetch(repo):
     return fetch
 
 
-def stage(fetch, board, installed_build, key, destination):
+def stage(fetch, board, installed_build, key, destination, target="controller"):
     if not BOARD_PATTERN.fullmatch(board) or not 0 <= installed_build <= MAX_BUILD:
         raise ValueError("Invalid connected-board ID or installed build")
-    manifest = authenticate(fetch(MANIFEST, 2048), fetch(SIGNATURE, MAX_SIGNATURE_SIZE), key)
+    image_name, manifest_name, signature_name = ASSETS[target]
+    manifest = authenticate(fetch(manifest_name, 2048), fetch(signature_name, MAX_SIGNATURE_SIZE), key, target)
     if manifest["board"] != board:
         raise ValueError("Release is signed for a different board")
     if manifest["build"] <= installed_build:
         return None
-    image = fetch(IMAGE, manifest["size"])
-    if metadata(board, manifest["build"], image) != manifest:
-        raise ValueError("Controller image failed manifest verification")
+    image = fetch(image_name, manifest["size"])
+    if metadata(board, manifest["build"], image, target) != manifest:
+        raise ValueError("Firmware image failed manifest verification")
     # A second release check never overwrites an existing file.
-    path = Path(destination) / f"P3208S-{board}-{manifest['build']}.bin"
+    prefix = "P3208S-BW16" if target == "bw16" else "P3208S"
+    path = Path(destination) / f"{prefix}-{board}-{manifest['build']}.bin"
     with tempfile.NamedTemporaryFile(dir=destination) as stream:
         stream.write(image)
         stream.flush()
@@ -152,18 +172,20 @@ def main():
     pack.add_argument("--board", required=True)
     pack.add_argument("--build", required=True, type=int)
     pack.add_argument("--private-key", required=True, type=Path)
-    check = commands.add_parser("check", help="download a newer signed controller to a local directory")
+    check = commands.add_parser("check", help="download a newer signed image to a local directory")
     check.add_argument("repo")
     check.add_argument("directory", type=Path)
     check.add_argument("--board", required=True)
     check.add_argument("--installed-build", required=True, type=int)
     check.add_argument("--public-key", required=True, type=Path)
+    for command in (pack, check):
+        command.add_argument("--target", choices=ASSETS, default="controller")
     args = parser.parse_args()
     try:
         if args.command == "pack":
             with args.image.open("rb") as stream:
                 image = read_limited(stream, MAX_IMAGE_SIZE)
-            manifest = encode(metadata(args.board, args.build, image))
+            manifest = encode(metadata(args.board, args.build, image, args.target))
             signature = subprocess.run(
                 ["openssl", "dgst", "-sha256", "-sign", str(args.private_key)],
                 input=manifest, stdout=subprocess.PIPE, check=True,
@@ -171,13 +193,15 @@ def main():
             if not 0 < len(signature) <= MAX_SIGNATURE_SIZE:
                 raise ValueError("Signature does not fit the P3208S release format")
             args.directory.mkdir()
-            (args.directory / IMAGE).write_bytes(image)
-            (args.directory / MANIFEST).write_bytes(manifest)
-            (args.directory / SIGNATURE).write_bytes(signature)
+            image_name, manifest_name, signature_name = ASSETS[args.target]
+            (args.directory / image_name).write_bytes(image)
+            (args.directory / manifest_name).write_bytes(manifest)
+            (args.directory / signature_name).write_bytes(signature)
             print(args.directory)
         else:
-            result = stage(github_fetch(args.repo), args.board, args.installed_build, args.public_key, args.directory)
-            print(result or "No newer signed controller build")
+            result = stage(github_fetch(args.repo), args.board, args.installed_build, args.public_key,
+                           args.directory, args.target)
+            print(result or f"No newer signed {args.target} build")
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"{exc}\n")
 
