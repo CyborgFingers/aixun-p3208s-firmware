@@ -11,6 +11,14 @@ The code evidence comes from the native `AiXUN.exe` shipped in Platform 1.19.1.0
 
 The TCP device handler checks for a P3208S/P3208 model earlier in the code at `0x00B83D3B`. It also parses the separate module-class property tagged `0x5C` at `0x00B843C5`; that property's value controls the family comparisons. A different, legacy update branch at `0x00B8584F` checks an April 2023 build timestamp before selecting `JCID_ESP32C3_1.00.bin`. The other filename in that branch is `JCID_P3208_1.00.bin`. Neither name establishes a P3208S radio match. The compiled HTTP asset URL for the generic ESP32-C3 image returned 404 during the lookup.
 
+## Firmware catalog cross-check
+
+The public mirror lists 24 P3208S entries and 15 generic BW16 releases. The latest P3208S V1.04 entry resolves to the same 801,024-byte controller package used in the bench analysis. Its SHA-256 is `3677303c11d73a133dd06abbd1bf8e16ae11ac30d71c4c2528f06f7328a24e3d`.
+
+All 15 BW16 packages were retrieved from AiXun's CDN and inspected offline. Every package begins with a Realtek-style `OTA1` header marker at offset 8. BW16 V1.01 through V1.08 contain the older `P3208_` model prefix. No package yielded a `P3208S` literal in ASCII or UTF-16. The BW16 V1.00 changelog describes triggering the radio's OTA process over UART. These files establish a generic BW16 update mechanism. Compatibility with a P3208S revision is still unknown. [Public firmware catalog](https://aixun-updates.github.io/) · [BW16 V1.00 package](https://aixun-file.oss-cn-shenzhen.aliyuncs.com/config/20240228194516/BW16_1.00.bin)
+
+The Windows client also contains a separate config-file catalogue query that passes a filename and session token. An unauthenticated HTTPS lookup using the known P3208S controller filename was refused at connection time. No unit serial number or credentials were sent.
+
 ## Radio programming paths
 
 The Windows client's legacy `send_upgrade_commands` routine at `0x00B859A0` includes a firmware URL and version data in a command, then sends it through its connected TCP socket (`0x00B85BD1` and `0x00B856EC`). This path requires a running wireless application. Whether the P3208S radio accepts this update command or a custom image remains unverified.
