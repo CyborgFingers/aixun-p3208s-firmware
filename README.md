@@ -1,12 +1,12 @@
 # AiXun P3208S firmware
 
-Development repository for the P3208S controller, wired temperature probe, and GitHub-only updates. The exact Wi-Fi module in the bench unit is still being identified. [Radio findings](docs/radio.md)
+Development repository for the P3208S controller, wired temperature probe, and GitHub-only updates. The bench unit reports a BW16 radio running firmware V1.08. [Radio findings](docs/radio.md)
 
 ## Update design
 
 The H312 already checks signed releases from its wireless firmware and asks for confirmation on the gun. The P3208S will use its own release assets, board compatibility ID, and pinned public key. The controller must keep DC output off during installation and restart. The wireless implementation will use GitHub and its HTTPS release-asset hosts for updates, with no AiXun endpoints or background SNTP client. [H312 firmware](https://github.com/CyborgFingers/aixun-h312-firmware)
 
-GitHub Releases in this public repository will serve signed update assets without a login once a release is published. The radio target and installation path are still under investigation.
+GitHub Releases in this public repository will serve signed update assets without a login once a release is published. Radio development targets the Realtek Ameba-D BW16 family. The board-specific stock image, flash layout, and installation path remain under investigation.
 
 ## Host release tooling
 

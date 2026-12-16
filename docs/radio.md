@@ -1,5 +1,13 @@
 # P3208S radio identification
 
+## Confirmed on the bench unit
+
+With the PSU isolated from its saved networks, a temporary controller diagnostic enabled the radio for up to ten seconds and permitted the two read-only identity queries. The live responses were **`BW16`** for the module class and **`1.08`** for the radio firmware. Realtek identifies BW16 as based on the **RTL8720DN**. The radio identification does not supply the carrier revision, boot-pad wiring, or flash layout. The generic AiXun BW16 V1.08 file matches the reported version and still needs verification as a backup for this board. [Realtek BW16 documentation](https://www.amebaiot.com.cn/en/amebad-bw16-arduino-getting-started/)
+
+The Mac serial driver intermittently delivered no application data although the USB device appeared. Using the same rear cable and the FTDI-style bulk endpoints directly recovered main-controller identity and the radio results.
+
+## Evidence before the live check
+
 | Evidence | Finding |
 | --- | --- |
 | P3208S manual and AiXun product material | Confirm Wi-Fi and Bluetooth capabilities. A radio part number is absent from the material reviewed. |
