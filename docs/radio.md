@@ -6,7 +6,27 @@ With the PSU isolated from its saved networks, a temporary controller diagnostic
 
 The Mac serial driver intermittently delivered no application data although the USB device appeared. Using the same rear cable and the FTDI-style bulk endpoints directly recovered main-controller identity and the radio results. The previous Home UI controller image was restored with all blocks acknowledged and verified to answer after a full power and USB disconnect. The stock radio image was left in place.
 
-The AiXun CDN candidate `BW16_1.08.bin` is 1,007,648 bytes with SHA-256 `7ca242896c601bf853015b7e04ed78650477dfad32e3ae08cde8cdd4d5bc2023`. It is an OTA package. It still needs comparison against a revision-matched factory image or a verified read of the radio flash before it can serve as a recovery backup. [Vendor OTA candidate](https://aixun-file.oss-cn-shenzhen.aliyuncs.com/config/20260920094422/BW16_1.08.bin)
+The AiXun CDN candidate `BW16_1.08.bin` is 1,007,648 bytes with SHA-256 `7ca242896c601bf853015b7e04ed78650477dfad32e3ae08cde8cdd4d5bc2023`. Its 32-byte single-image OTA header describes a 1,007,616-byte Ameba-D application payload. The byte-sum checksum matches `0x05fc5353` and the payload SHA-256 is `f3929c810d39ba65350011c48f763494f8da66086f96d847b99f5972efd63222`. The header target word is `0xffffffff`. The reference SDK selects the inactive slot at runtime, so the header does not establish any address on the P3208S. The byte sum verifies package integrity and provides no publisher authentication. [Vendor OTA candidate](https://aixun-file.oss-cn-shenzhen.aliyuncs.com/config/20260920094422/BW16_1.08.bin) · [Realtek OTA implementation](https://github.com/Ameba-AIoT/ameba-rtos-d/blob/main/component/soc/realtek/amebad/misc/rtl8721d_ota.c)
+
+Run the offline inspector with the candidate and, once available, a private full-flash read of the exact unit. Any reported offsets are byte offsets in the read file. An exact hit identifies a matching application payload. A missing hit is inconclusive because an installed image may have a different build or boot metadata. Keep the full-flash read private.
+
+```sh
+python3 tools/inspect_bw16_ota.py BW16_1.08.bin
+python3 tools/inspect_bw16_ota.py BW16_1.08.bin --flash-read /private/path/radio-read-1.bin
+```
+
+## Vendor services found in the OTA payload
+
+Static strings identify these plaintext HTTP service paths. The offsets below refer to the complete OTA file. Runtime traffic and trigger conditions on the P3208S still need verification.
+
+| Host | Service | File offsets |
+| --- | --- | --- |
+| `api.jcidtech.com:8082` | Firmware catalogue | `0xb70b8` |
+| `api.jcidtech.com:8082` | Activation lookup and activation | `0xc46c3`, `0xc48e0` |
+| `api.jcidtech.com:8082` | Weather and timezone | `0xc47d1`, `0xc4ec4`, `0xc4f47` |
+| `api.aweshine.com:9092` | Device registration | `0xc4cc6` |
+
+The replacement radio should start offline and restrict update requests to the public P3208S GitHub release and its HTTPS asset hosts. Bench verification should capture DNS and outbound connections during boot, idle, Wi-Fi reconnect and an explicit update check, with the DC output disconnected. The signed release manifest must match the verified board revision and current build before the radio writes an inactive slot.
 
 ## Evidence before the live check
 
@@ -41,7 +61,11 @@ To select a radio firmware target, match the radio class and installed wireless 
 
 Both candidate families support a hardware download mode. Espressif documents reset-time strapping for the ESP32-C3. Realtek documents a separate UART download mode for the BW16/RTL8720DN, with upload wiring that varies by carrier board. No revision-matched P3208S schematic, module photo, or pad map was found in the public sources reviewed. The H312 procedure applies to the H312 board. Leave unknown P3208S pads alone until the module and board wiring are identified.
 
-A hardware revision or a “Contains FCC ID” identifier on the exterior label may let us locate the module's certification photographs without opening the unit. If the label gives no radio identifier, ask AiXun for the module part number, revision-matched radio image and checksum, and the service pad map for that board.
+A hardware revision or a “Contains FCC ID” identifier on the exterior label may help match the module. Ai-Thinker lists BW16 variants with 2, 4, 8 and 16 MB flash. The `BW16` UART response leaves both the capacity and the exact carrier unknown. If the label gives no useful revision, ask AiXun for the exact module marking, factory radio image and checksum, and the P3208S service-pad map and readback procedure. Record those identifiers before choosing a loader or treating an OTA slot as recoverable. [Ai-Thinker BW16 specification](https://make.net.za/wp-content/datasheets/Ai%20Thinker%20BW16%20Product%20Spec%20v1.2.2.pdf)
+
+### Direct UART readback candidate
+
+Reported BW16 bench captures used the Ameba-D RAM flashloader and direct radio UART. The loader bundled with SharpRTL872xTool is byte-identical to the one in Realtek's Image Tool directory, SHA-256 `9307121385cb390dfd2da64da2c6c515f17b5a9556b3d04021487c9b9f220b55`. The reviewed SharpRTL872xTool `rf` path loads it into SRAM and reads flash, but the same executable defaults to writing when run without an operation. It also changes serial modem lines, accepts a caller-supplied size, and retrieves a checksum without comparing that checksum to the captured file. Treat it as a reference for a bench read path. Use a read-only entry point, confirm the direct UART, boot state and flash capacity independently, and archive two separate full reads with matching SHA-256 values. The P3208S rear USB path still reaches the main controller. [BW16 bench capture](https://www.elektroda.com/rtvforum/topic4093142-180.html#21425403) · [Reviewed readback source](https://github.com/openshwprojects/SharpRTL872xTool/blob/6f5cabf03e428917bc33248e628d3061faaf3e38/SharpRTL872xTool/Program.cs#L237) · [Realtek Image Tool loader](https://github.com/Ameba-AIoT/ameba-rtos-d/blob/7569200fb8304daa61a9f09ccf439ada38d6de2e/tools/AmebaD/Image_Tool/imgtool_flashloader_amebad.bin)
 
 - [AiXun P3208S manual listing](https://www.aixuntech.cn/download/)
 - [AiXun Platform download](https://www.aixun.com/download/)

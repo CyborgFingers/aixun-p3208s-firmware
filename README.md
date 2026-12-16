@@ -8,6 +8,8 @@ The H312 already checks signed releases from its wireless firmware and asks for 
 
 GitHub Releases in this public repository will serve signed update assets without a login once a release is published. Radio development targets the Realtek Ameba-D BW16 family. The board-specific stock image, flash layout, and installation path remain under investigation.
 
+`tools/inspect_bw16_ota.py` checks the vendor OTA package locally and can locate its exact payload in a private stock radio flash read. See the [radio findings](docs/radio.md#confirmed-on-the-bench-unit) for usage and hardware evidence.
+
 ## Host release tooling
 
 `tools/github_release.py` takes a verified P3208S image and a private signing key outside the checkout. It emits the controller binary, canonical manifest, and detached signature. The check command verifies a pinned public key and enforces the model, board, build number, image length, SHA-256, and embedded controller CRC before saving a candidate. It only stages a file on the computer.
