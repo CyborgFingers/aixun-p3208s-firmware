@@ -4,7 +4,9 @@
 
 With the PSU isolated from its saved networks, a temporary controller diagnostic enabled the radio for up to ten seconds and permitted the two read-only identity queries. The live responses were **`BW16`** for the module class and **`1.08`** for the radio firmware. Realtek identifies BW16 as based on the **RTL8720DN**. The radio identification does not supply the carrier revision, boot-pad wiring, or flash layout. The generic AiXun BW16 V1.08 file matches the reported version and still needs verification as a backup for this board. [Realtek BW16 documentation](https://www.amebaiot.com.cn/en/amebad-bw16-arduino-getting-started/)
 
-The Mac serial driver intermittently delivered no application data although the USB device appeared. Using the same rear cable and the FTDI-style bulk endpoints directly recovered main-controller identity and the radio results.
+The Mac serial driver intermittently delivered no application data although the USB device appeared. Using the same rear cable and the FTDI-style bulk endpoints directly recovered main-controller identity and the radio results. The previous Home UI controller image was restored with all blocks acknowledged and verified to answer after a full power and USB disconnect. The stock radio image was left in place.
+
+The AiXun CDN candidate `BW16_1.08.bin` is 1,007,648 bytes with SHA-256 `7ca242896c601bf853015b7e04ed78650477dfad32e3ae08cde8cdd4d5bc2023`. It is an OTA package. It still needs comparison against a revision-matched factory image or a verified read of the radio flash before it can serve as a recovery backup. [Vendor OTA candidate](https://aixun-file.oss-cn-shenzhen.aliyuncs.com/config/20260920094422/BW16_1.08.bin)
 
 ## Evidence before the live check
 
