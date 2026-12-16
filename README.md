@@ -6,7 +6,7 @@ Development repository for the P3208S controller, wired temperature probe, and G
 
 The H312 already checks signed releases from its wireless firmware and asks for confirmation on the gun. The P3208S will use its own release assets, board compatibility ID, and pinned public key. The controller must keep DC output off during installation and restart. The wireless implementation will use GitHub and its HTTPS release-asset hosts for updates, with no AiXun endpoints or background SNTP client. [H312 firmware](https://github.com/CyborgFingers/aixun-h312-firmware)
 
-This repository is private while the hardware path is being verified. The host tool's download command expects publicly readable release assets. Before enabling device updates, choose a release visibility that lets the PSU fetch assets without embedding a GitHub credential in firmware.
+GitHub Releases in this public repository will serve signed update assets without a login once a release is published. The radio target and installation path are still under investigation.
 
 ## Host release tooling
 
