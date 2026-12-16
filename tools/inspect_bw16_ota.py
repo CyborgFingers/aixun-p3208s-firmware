@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the AiXun single-image BW16 OTA format and compare it with a local flash read."""
+"""Inspect a BW16 OTA package, compare it with a flash read, or wrap an Ameba-D build."""
 
 import argparse
 import hashlib
@@ -10,6 +10,7 @@ import struct
 
 HEADER = struct.Struct("<II4sIIIII")
 MAX_FILE_SIZE = 16 * 1024 * 1024
+APPLICATION_PREFIX = b"81958711"
 
 
 def read_local(path):
@@ -31,7 +32,7 @@ def inspect(package):
     if size != len(package) - offset or size < 32:
         raise ValueError("BW16 OTA payload length does not match the file")
     payload = package[offset:]
-    if payload[:8] != b"81958711":
+    if not payload.startswith(APPLICATION_PREFIX):
         raise ValueError("Ameba-D application prefix is missing")
     if (sum(payload) & 0xFFFFFFFF) != checksum:
         raise ValueError("BW16 OTA payload checksum mismatch")
@@ -47,6 +48,15 @@ def inspect(package):
     }
 
 
+def wrap(payload):
+    if not 32 <= len(payload) <= MAX_FILE_SIZE - HEADER.size or not payload.startswith(APPLICATION_PREFIX):
+        raise ValueError("Expected the unwrapped Realtek km0_km4_image2.bin application")
+    return HEADER.pack(
+        0xFFFFFFFF, 1, b"OTA1", 24, sum(payload) & 0xFFFFFFFF,
+        len(payload), HEADER.size, 0xFFFFFFFF,
+    ) + payload
+
+
 def compare(payload, flash):
     offsets = []
     start = 0
@@ -58,11 +68,18 @@ def compare(payload, flash):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("package", type=Path)
-    parser.add_argument("--flash-read", type=Path, help="Optional private local full-flash read")
+    parser.add_argument("input", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--flash-read", type=Path, help="Optional private local full-flash read")
+    mode.add_argument("--wrap-output", type=Path, help="Wrap an unmodified km0_km4_image2.bin into a new OTA file")
     args = parser.parse_args()
     try:
-        payload, report = inspect(read_local(args.package))
+        data = read_local(args.input)
+        package = wrap(data) if args.wrap_output is not None else data
+        payload, report = inspect(package)
+        if args.wrap_output is not None:
+            with args.wrap_output.open("xb") as output:
+                output.write(package)
         if args.flash_read is not None:
             report["flash_comparison"] = compare(payload, read_local(args.flash_read))
     except (OSError, ValueError) as exc:

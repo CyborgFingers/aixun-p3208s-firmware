@@ -19,6 +19,9 @@ public:
     // Use scratch storage that cannot boot. commit seals the download only.
     virtual bool begin(uint32_t size) = 0;
     virtual bool append(const uint8_t* data, size_t size) = 0;
+    // Flush pending writes and start an independent read from the stored bytes.
+    virtual bool rewindForVerification() = 0;
+    virtual int read(uint8_t* buffer, size_t capacity) = 0;
     virtual bool commit() = 0;
     virtual void discard() = 0;
 protected:

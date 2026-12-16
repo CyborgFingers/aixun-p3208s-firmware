@@ -232,6 +232,10 @@ struct Transfer {
             return -1;
         return count;
     }
+
+    static int readStored(void* context, uint8_t* bytes, size_t capacity) {
+        return static_cast<Bw16Staging*>(context)->read(bytes, capacity);
+    }
 };
 }
 
@@ -262,6 +266,7 @@ Bw16Download downloadBw16Release(Bw16Https& https, Bw16Staging& storage,
             } else if (transfer->download.open("p3208s-bw16-ota.bin", candidate.size) == 200 &&
                        transfer->download.remaining == candidate.size) {
                 if (storage.begin(candidate.size) && verifyBw16Image(candidate, Transfer::read, transfer) &&
+                    storage.rewindForVerification() && verifyBw16Image(candidate, Transfer::readStored, &storage) &&
                     storage.commit()) {
                     release = candidate;
                     result = Bw16Download::staged;
